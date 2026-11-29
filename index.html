@@ -5248,8 +5248,16 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
     probe = null; counter = 0;
     rafId = requestAnimationFrame(step);
   }
+  // Stop at the end of the surah: when the verse-references line at the foot of the page
+  // ("(القمر 54:17) ... (54:40)") has come up just above this bar. The footer text below is not scrolled to.
+  function reachedEnd() {
+    var ref = document.querySelector('footer .fa-ref');
+    if (!ref) return false;
+    return ref.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top - 30;
+  }
   function step() {
     if (!running) return;
+    if (reachedEnd()) { stop(); return; }
     var sp = SPEEDS[speedIdx];
     var num = sp[0] * 2, den = sp[1] * hzScale2;               // exact whole numbers, no rounding drift
     counter += num;

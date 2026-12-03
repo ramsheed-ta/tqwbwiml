@@ -1147,6 +1147,7 @@
   /* Surah Order / Revelation: same label width and same box width, so both boxes line up under each other */
   .settings-controls .chapter-row { flex-wrap: wrap; }
   .settings-controls .chapter-row .chapter-select-label { flex: 0 0 100px; }
+  .settings-controls .rev-label { line-height: 1.15; }   /* two-line label: "Revelation" above, "Order:" below, centred beside the box */
   .settings-controls .chapter-row .chapter-sheet-btn { flex: 1 1 0; min-width: 0; justify-content: space-between; }
   .settings-controls .chapter-row .chapter-sheet-btn > span:first-child {
     flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1938,7 +1939,7 @@
       <p class="chapter-note" id="chapterNote"></p>
     </div>
     <div class="chapter-row" style="margin-top:-4px;">
-      <span class="chapter-select-label">Revelation:</span>
+      <span class="chapter-select-label rev-label">Revelation<br>Order:</span>
       <button type="button" id="chapterSheetBtn" class="chapter-sheet-btn box-selected">
         <span id="chapterSheetLabel">1. العلق <span class="chapter-sheet-translit">(Al-'Alaq)-96</span></span>
         <span class="chapter-sheet-chevron">⌄</span>

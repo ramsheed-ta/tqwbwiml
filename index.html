@@ -3112,23 +3112,57 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
       for (var i = 0; i < list.length; i++) if (keyOf(list[i]) === key) return list[i];
       return null;
     }
-    function scrollToVerse(sec) {
-      window.scrollTo({ top: Math.max(0, sec.getBoundingClientRect().top + window.pageYOffset - TOP_OFFSET), behavior: 'smooth' });
+    function topOff() { return (typeof window.topCoverH === 'function' ? window.topCoverH() : 68) + 6; }
+    function docTop(sec) { return Math.max(0, sec.getBoundingClientRect().top + window.pageYOffset - topOff()); }
+
+    // Jump to a verse and keep it in place while the chapter is still loading: the text arrives in
+    // stages (translations, word meanings) and every stage changes the heights, so one single scroll
+    // could end up on a different verse. This checks the verse's real place every 0.2 s and corrects
+    // it, until the page has been steady for about a second. Touching the screen cancels it.
+    var settleTimer = 0;
+    var SETTLE_EVENTS = ['touchstart', 'wheel', 'mousedown', 'keydown'];
+    function stopSettle() {
+      clearInterval(settleTimer); settleTimer = 0;
+      SETTLE_EVENTS.forEach(function (n) { document.removeEventListener(n, stopSettle, true); });
     }
+    function jumpTo(target, smooth) {
+      stopSettle();
+      SETTLE_EVENTS.forEach(function (n) { document.addEventListener(n, stopSettle, { capture: true, passive: true }); });
+      var t0 = Date.now(), first = true, stable = 0, lastY = -1, lastPos = window.pageYOffset;
+      function tick() {
+        if (Date.now() - t0 > 12000) { stopSettle(); return; }
+        var sec = findVerse(target);
+        if (!sec) return;                                   // chapter still loading
+        var y = docTop(sec);
+        if (first) {
+          first = false; lastY = y; stable = 0;
+          window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
+          return;
+        }
+        var moving = Math.abs(window.pageYOffset - lastPos) > 1;   // a smooth scroll is still running
+        lastPos = window.pageYOffset;
+        if (moving) { stable = 0; return; }
+        if (Math.abs(y - window.pageYOffset) > 3) {         // not on the verse (the text above it changed height)
+          window.scrollTo({ top: y, behavior: 'auto' });
+          lastPos = window.pageYOffset; lastY = y; stable = 0;
+          return;
+        }
+        if (Math.abs(y - lastY) < 2 && !document.querySelector('.ayah .translation-loading')) stable++; else stable = 0;
+        lastY = y;
+        if (stable >= 5) stopSettle();
+      }
+      settleTimer = setInterval(tick, 200);
+      tick();
+    }
+
     pill.addEventListener('click', function () {
       var target = shown, mode = shownMode;
       if (!target) return;
       save(); remember();     // the pill now shows where you were before the jump
       if (mode && typeof window.__setOrderMode === 'function') window.__setOrderMode(mode, target.split(':')[0]);
-      var sec = findVerse(target);
-      if (sec) { scrollToVerse(sec); return; }
+      if (findVerse(target)) { jumpTo(target, true); return; }
       if (typeof window.switchToChapter === 'function') window.switchToChapter(target.split(':')[0]);
-      var tries = 0;
-      var iv = setInterval(function () {
-        var s2 = findVerse(target);
-        if (s2) { clearInterval(iv); setTimeout(function () { scrollToVerse(s2); }, 150); }
-        else if (++tries > 60) clearInterval(iv);
-      }, 150);
+      jumpTo(target, false);
     });
 
     render();

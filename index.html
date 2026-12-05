@@ -1196,7 +1196,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    max-width: calc(100vw - 76px);
+    max-width: calc(100vw - 88px - var(--tools-w, 60px));   /* keeps clear of the Go To Page / Last Read boxes on the right */
   }
   .surah-title-pill {
     height: 36px;
@@ -1243,7 +1243,7 @@
   @media (max-width: 420px) {
     .surah-title-pill { padding: 0 10px; gap: 6px; }
     .surah-order-tag { padding: 0 10px; font-size: 12.5px; }
-    .surah-title-wrap { gap: 4px; max-width: calc(100vw - 76px - 88px); }   /* keeps clear of the Last read button on the right */
+    .surah-title-wrap { gap: 4px; }
   }
 
   /* Jump-to-ayah picker: centred card with a number box, a drum wheel and Go */
@@ -1562,13 +1562,38 @@
                          border-radius: 8px; background: #f6f8fa; font-size: 14px; cursor: pointer; }
 
   /* Last read pill (top right, same row as the surah buttons) */
-  .last-read-pill {
+  /* Right side of the top row: [Go To Page] [Last Read 74:8], same top and bottom as the "Revelation order" box */
+  .top-right-tools {
     position: fixed;
-    /* The "Last Read" label + this box together fill the same height as the "Revelation order" box:
-       the label starts at its top edge (16px) and this box ends at its bottom edge (52px). */
-    top: calc(env(safe-area-inset-top, 0px) + 29px);
+    top: calc(env(safe-area-inset-top, 0px) + 16px);
     right: 14px;
     z-index: 60;
+    height: 36px;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .go-page-btn {
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 0 9px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    background: #f6f8fa;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    box-shadow: 0 1px 0 rgba(27,31,36,0.06), 0 2px 8px rgba(0,0,0,0.10);
+    font-family: 'Inter', sans-serif;
+    font-size: 11px; font-weight: 600; line-height: 1.15;
+    color: #24292f;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .go-page-btn:active { background: #eaeef2; }
+  .last-read-pill {
+    position: relative;
+    /* The "Last Read" label + this box together fill the same height as the "Revelation order" box:
+       the label starts at its top edge and this box ends at its bottom edge. */
+    flex: 0 0 auto;
     height: 23px;
     padding: 0 12px;
     display: flex;
@@ -1594,7 +1619,6 @@
     color: #57606a; white-space: nowrap; pointer-events: none;
   }
   .last-read-pill:active { background: #eaeef2; }
-  body.has-last-read .surah-title-wrap { max-width: calc(100vw - 160px); }
 
   /* Verse shown at the top of the footer */
   .footer-ayah { margin-bottom: 16px; color: var(--ink); }
@@ -1929,6 +1953,22 @@
     </div>
   </div>
 
+  <!-- Go To Page: type a Mushaf page number (1-604) or pick one from the list -->
+  <div id="pageSheetOverlay" class="verse-sheet-overlay" hidden>
+    <div class="verse-pop" role="dialog" aria-modal="true" aria-label="Go to Page">
+      <div class="vp-head"><span>Go to Page</span><span class="vp-sub">Select Page</span></div>
+      <div class="vp-cur"><span id="pgSurah"></span><span id="pgCur" class="vp-curnum"></span></div>
+      <div class="vp-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/></svg>
+        <input id="pageInput" class="verse-input" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Search" autocomplete="off" aria-label="Search page number">
+        <button type="button" id="pageGoBtn" class="vp-go-btn" aria-label="Go to entered page">Go</button>
+      </div>
+      <div id="pageGrid" class="vp-grid"></div>
+      <div id="pgEmpty" class="vp-empty" hidden>No page found</div>
+      <div id="pgMsg" class="vp-empty" hidden></div>
+    </div>
+  </div>
+
   <div id="settingsOverlay" class="settings-overlay" hidden>
     <div class="settings-modal" role="dialog" aria-modal="true" aria-label="Settings">
       <div class="settings-modal-head">
@@ -2213,7 +2253,10 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
   </div>
 
   <!-- Last read: small pill at the top right (chapter:verse), tap to continue from there -->
-  <button type="button" id="lastReadPill" class="last-read-pill" hidden></button>
+  <div class="top-right-tools">
+    <button type="button" id="goPageBtn" class="go-page-btn" aria-label="Go to page"><span>Go To</span><span>Page</span></button>
+    <button type="button" id="lastReadPill" class="last-read-pill" hidden></button>
+  </div>
 
   <!-- Floating arrows: jump to the start / end of the verse you are reading -->
   <div id="verseNav" class="verse-nav">
@@ -3155,6 +3198,13 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
       tick();
     }
 
+    // Used by "Go To Page": go to the verse "S:V" (switching surah first when needed)
+    window.__goToVerseKey = function (key) {
+      if (findVerse(key)) { jumpTo(key, true); return; }
+      save(); remember();     // the place you are leaving becomes the new "last read", like when a surah is chosen from the list
+      if (typeof window.switchToChapter === 'function') window.switchToChapter(key.split(':')[0]);
+      jumpTo(key, false);
+    };
     pill.addEventListener('click', function () {
       var target = shown, mode = shownMode;
       if (!target) return;
@@ -3993,6 +4043,8 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
     }), 20000);
   }
 
+  window.__qfGet = qfGet;   // used by "Go To Page"
+
   // The API gives at most 50 ayahs per call, so long surahs are fetched page by page.
   function qfChapterVerses(surahNum, wordLang, extra) {
     var base = '/content/api/v4/verses/by_chapter/' + surahNum
@@ -4388,7 +4440,7 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
     // a tap on the page (outside the boxes) removes the yellow again
     document.addEventListener('click', function (e) {
       if (Date.now() - advHlAt < 800) return;
-      if (e.target && e.target.closest && e.target.closest('#advSearchOverlay, #settingsOverlay, .chapter-sheet-overlay, #verseSheetOverlay')) return;
+      if (e.target && e.target.closest && e.target.closest('#advSearchOverlay, #settingsOverlay, .chapter-sheet-overlay, .verse-sheet-overlay')) return;
       advSession++;
       if (document.querySelector('.word-block.adv-hit, mark.adv-mark')) clearAdvHL();
     });
@@ -4781,7 +4833,7 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
       if (!el || !el.closest) return;
       if (el.closest('.word-search-fab') || el.closest('#settingsFab') ||
           el.closest('#settingsOverlay') || el.closest('.chapter-sheet-overlay') ||
-          el.closest('#verseSheetOverlay')) return;
+          el.closest('.verse-sheet-overlay')) return;
       wordSearchInput.value = '';
       if (wordSearchClear) wordSearchClear.hidden = true;
       clearWordSearch();
@@ -5232,6 +5284,7 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
     if (best === list.length - 1 && list[best].getBoundingClientRect().bottom <= y) return 0;
     return parseInt(list[best].getAttribute('data-page'), 10) || 0;
   }
+  window.__currentMushafPage = currentPage;   // used by "Go To Page"
   function update() {
     queued = false;
     var p = currentPage();
@@ -5251,6 +5304,149 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
   window.addEventListener('resize', schedule);
   [staticC, dynC].forEach(function (c) { if (c && window.MutationObserver) new MutationObserver(schedule).observe(c, { childList: true }); });
   schedule();
+})();
+</script>
+<script>
+// Go To Page: the box at the top right. Type a page number or pick one; goes to the first ayah of that Mushaf page.
+(function () {
+  var openBtn = document.getElementById('goPageBtn');
+  var overlay = document.getElementById('pageSheetOverlay');
+  var grid = document.getElementById('pageGrid');
+  var input = document.getElementById('pageInput');
+  var goBtn = document.getElementById('pageGoBtn');
+  var surahEl = document.getElementById('pgSurah');
+  var curEl = document.getElementById('pgCur');
+  var emptyEl = document.getElementById('pgEmpty');
+  var msgEl = document.getElementById('pgMsg');
+  var tools = document.querySelector('.top-right-tools');
+  if (!openBtn || !overlay || !grid) return;
+
+  var TOTAL = 604, cells = [], openedAt = 0, busy = false, startCache = {};
+
+  // keep the surah buttons clear of this box (its width changes with the Last Read number)
+  function syncTools() {
+    if (!tools) return;
+    document.documentElement.style.setProperty('--tools-w', Math.ceil(tools.getBoundingClientRect().width) + 'px');
+    if (window.fitSurahTitle) window.fitSurahTitle();
+  }
+  if (window.ResizeObserver && tools) new ResizeObserver(syncTools).observe(tools);
+  window.addEventListener('resize', syncTools);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncTools);
+  syncTools();
+
+  function fitToViewport() {   // stays inside the visible area, also when the keyboard is open
+    var vv = window.visualViewport, h = vv ? vv.height : window.innerHeight;
+    overlay.style.height = h + 'px';
+    overlay.style.top = (vv ? vv.offsetTop : 0) + 'px';
+    grid.style.maxHeight = Math.max(70, Math.min(186, h - 170)) + 'px';
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function () { if (!overlay.hidden) fitToViewport(); });
+    window.visualViewport.addEventListener('scroll', function () { if (!overlay.hidden) fitToViewport(); });
+  }
+
+  function say(text) { msgEl.textContent = text || ''; msgEl.hidden = !text; }
+  function closePicker() { overlay.hidden = true; document.body.style.overflow = ''; input.blur(); say(''); busy = false; }
+
+  function buildCells() {
+    if (cells.length) return;
+    var frag = document.createDocumentFragment();
+    for (var n = 1; n <= TOTAL; n++) {
+      var d = document.createElement('div');
+      d.className = 'vp-cell';
+      d.textContent = String(n);
+      d.setAttribute('data-page', String(n));
+      frag.appendChild(d);
+      cells.push(d);
+    }
+    grid.appendChild(frag);
+  }
+
+  // typing keeps the numbers that start with what was typed (4 -> 4, 40-49, 400-499)
+  function applyFilter() {
+    var q = input.value.replace(/\D/g, '');
+    if (input.value !== q) input.value = q;
+    var shown = 0;
+    cells.forEach(function (c) {
+      var ok = !q || c.textContent.indexOf(q) === 0;
+      c.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    emptyEl.hidden = shown > 0;
+    say('');
+    grid.scrollTop = 0;
+  }
+  input.addEventListener('input', applyFilter);
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); goToTyped(); } });
+
+  // the first ayah of a page: from a chapter already on screen, else asked from the Quran API
+  function localStart(page) {
+    var c = document.getElementById('dynamicChapterContent');
+    var st = document.getElementById('ayahList');
+    var root = (st && st.style.display !== 'none') ? st : c;
+    var sec = root && root.querySelector('.ayah[data-page="' + page + '"]');
+    var n = sec && sec.querySelector('.ayah-number');
+    return n ? n.textContent.trim() : '';
+  }
+  function startOf(page) {
+    if (startCache[page]) return Promise.resolve(startCache[page]);
+    if (!window.__qfGet) return Promise.reject(new Error('no api'));
+    return window.__qfGet('/content/api/v4/verses/by_page/' + page + '?per_page=1&words=false').then(function (data) {
+      var v = data && data.verses && data.verses[0];
+      if (!v || !/^\d+:\d+$/.test(v.verse_key || '')) throw new Error('no verse');
+      startCache[page] = v.verse_key;
+      return v.verse_key;
+    });
+  }
+  function go(page) {
+    if (busy || !(page >= 1 && page <= TOTAL)) return;
+    busy = true; say('Loading page ' + page + '…');
+    startOf(page).catch(function () {
+      var k = localStart(page);          // no internet: use the chapter that is already open, if it has this page
+      if (k) return k;
+      throw new Error('fail');
+    }).then(function (key) {
+      busy = false; closePicker();
+      if (window.__goToVerseKey) window.__goToVerseKey(key);
+    }, function () {
+      busy = false; say('Could not open page ' + page + '. Please check your internet and try again.');
+    });
+  }
+  function goToTyped() {
+    var q = input.value, pick = null;
+    cells.forEach(function (c) {
+      if (c.style.display === 'none') return;
+      if (!pick) pick = c;
+      if (c.textContent === q) pick = c;
+    });
+    if (pick) go(parseInt(pick.getAttribute('data-page'), 10));
+  }
+  goBtn.addEventListener('click', goToTyped);
+  grid.addEventListener('click', function (e) {
+    if (Date.now() - openedAt < 300) return;
+    var c = e.target.closest ? e.target.closest('.vp-cell') : null;
+    if (c) go(parseInt(c.getAttribute('data-page'), 10));
+  });
+
+  function openPicker() {
+    if (!overlay.hidden) return;
+    openedAt = Date.now();
+    buildCells();
+    var cur = window.__currentMushafPage ? window.__currentMushafPage() : 0;
+    cells.forEach(function (c) { c.classList.toggle('cur', parseInt(c.getAttribute('data-page'), 10) === cur); c.style.display = ''; });
+    var stpEn = document.getElementById('stpEn');
+    surahEl.textContent = stpEn ? stpEn.textContent : '';
+    curEl.textContent = cur ? String(cur) : '';
+    input.value = ''; emptyEl.hidden = true; say('');
+    overlay.hidden = false;
+    document.body.style.overflow = 'hidden';
+    fitToViewport();
+    var c = cur ? cells[cur - 1] : null;
+    grid.scrollTop = c ? Math.max(0, c.offsetTop - 4) : 0;
+  }
+  openBtn.addEventListener('click', openPicker);
+  overlay.addEventListener('click', function (e) { if (e.target === overlay && Date.now() - openedAt > 300) closePicker(); });
+  document.addEventListener('keydown', function (e) { if (!overlay.hidden && e.key === 'Escape') closePicker(); });
 })();
 </script>
 <script>

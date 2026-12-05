@@ -5388,15 +5388,45 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
     var n = sec && sec.querySelector('.ayah-number');
     return n ? n.textContent.trim() : '';
   }
+  // The Worker does not allow the "by_page" call (HTTP 403), but it does allow "by_chapter". So: the page on which
+  // each surah starts is known (table below); only the surah(s) that can hold the page are asked for (every ayah
+  // comes with its page number) and the first ayah that begins on the page is taken.
+  var PAGE_START = [1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
+  var chapCache = {};
+  function chapterVerses(c) {           // -> [{key: '18:44', page: 293}, ...]
+    if (chapCache[c]) return Promise.resolve(chapCache[c]);
+    var base = '/content/api/v4/verses/by_chapter/' + c + '?words=false&per_page=50';
+    return window.__qfGet(base + '&page=1').then(function (first) {
+      var all = (first.verses || []).slice();
+      var pages = (first.pagination && first.pagination.total_pages) || 1, rest = [];
+      for (var p = 2; p <= pages; p++) rest.push(window.__qfGet(base + '&page=' + p));
+      return Promise.all(rest).then(function (more) {
+        more.forEach(function (m) { all = all.concat(m.verses || []); });
+        var list = all.map(function (v) { return { key: v.verse_key, page: parseInt(v.page_number, 10) || 0, n: v.verse_number || 0 }; });
+        list.sort(function (x, y) { return x.n - y.n; });
+        chapCache[c] = list;
+        return list;
+      });
+    });
+  }
   function startOf(page) {
     if (startCache[page]) return Promise.resolve(startCache[page]);
     if (!window.__qfGet) return Promise.reject(new Error('no api'));
-    return window.__qfGet('/content/api/v4/verses/by_page/' + page + '?per_page=1&words=false').then(function (data) {
-      var v = data && data.verses && data.verses[0];
-      if (!v || !/^\d+:\d+$/.test(v.verse_key || '')) throw new Error('no verse');
-      startCache[page] = v.verse_key;
-      return v.verse_key;
-    });
+    var cands = [];                      // surahs that can have ayahs on this page
+    for (var c = 1; c <= 114; c++) {
+      var from = PAGE_START[c - 1], to = c < 114 ? PAGE_START[c] : 605;
+      if (from <= page && to >= page) cands.push(c);
+    }
+    function tryNext(i) {
+      if (i >= cands.length) return Promise.reject(new Error('not found'));
+      return chapterVerses(cands[i]).then(function (list) {
+        for (var j = 0; j < list.length; j++) {
+          if (list[j].page === page && /^\d+:\d+$/.test(list[j].key || '')) { startCache[page] = list[j].key; return list[j].key; }
+        }
+        return tryNext(i + 1);
+      });
+    }
+    return tryNext(0);
   }
   function go(page) {
     if (busy || !(page >= 1 && page <= TOTAL)) return;

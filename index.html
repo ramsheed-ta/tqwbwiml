@@ -5487,6 +5487,73 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
 })();
 </script>
 <script>
+// Keep the place when the phone is turned (portrait <-> landscape).
+// The text re-flows when the width changes, so the same scroll distance would show a different ayah.
+// This remembers which ayah is at the top (and how far into it), and puts it back after the turn.
+(function () {
+  var anchor = null;                 // { key: '36:55', frac: 0.4 }
+  var anchorW = window.innerWidth;   // the width the anchor was taken at
+  var rotating = false, passes = [], capTimer = 0;
+  var PASS_TIMES = [0, 120, 350, 700, 1200];   // the layout settles in steps, so the place is put back several times
+
+  function line() { return (typeof window.topCoverH === 'function' ? window.topCoverH() : 68) + 6 + 40; }
+  function list() {
+    return Array.prototype.filter.call(document.querySelectorAll('.ayah'), function (el) { return el.offsetParent !== null; });
+  }
+  function keyOf(sec) { var n = sec.querySelector('.ayah-number'); return n ? n.textContent.trim() : ''; }
+
+  function capture() {
+    var l = list();
+    if (!l.length) { anchor = null; return; }
+    var ln = line(), idx = 0;
+    for (var i = 0; i < l.length; i++) { if (l[i].getBoundingClientRect().top <= ln) idx = i; else break; }
+    var r = l[idx].getBoundingClientRect();
+    var k = keyOf(l[idx]);
+    if (!k) { anchor = null; return; }
+    anchor = { key: k, frac: Math.min(1, Math.max(0, (ln - r.top) / Math.max(1, r.height))) };
+  }
+  function restore() {
+    if (!anchor) return;
+    var l = list(), sec = null;
+    for (var i = 0; i < l.length; i++) { if (keyOf(l[i]) === anchor.key) { sec = l[i]; break; } }
+    if (!sec) return;
+    var r = sec.getBoundingClientRect();
+    var target = Math.max(0, window.pageYOffset + r.top + anchor.frac * r.height - line());
+    if (Math.abs(target - window.pageYOffset) > 2) window.scrollTo(0, target);
+  }
+
+  function clearPasses() { passes.forEach(clearTimeout); passes = []; }
+  function cancel() {                 // the reader touched the screen: stop correcting, use where they are now
+    if (!rotating) return;
+    clearPasses(); rotating = false; anchorW = window.innerWidth; capture();
+  }
+  function onTurn() {
+    if (window.innerWidth === anchorW && !rotating) return;   // only the browser bars moved, not a turn
+    if (!rotating) rotating = true;                           // keep the anchor taken before the turn
+    clearPasses();
+    PASS_TIMES.forEach(function (t, i) {
+      passes.push(setTimeout(function () {
+        restore();
+        if (i === PASS_TIMES.length - 1) { rotating = false; anchorW = window.innerWidth; capture(); }
+      }, t));
+    });
+  }
+
+  window.addEventListener('scroll', function () {
+    if (rotating || window.innerWidth !== anchorW) return;    // scroll caused by the turn itself: ignore
+    clearTimeout(capTimer);
+    capTimer = setTimeout(capture, 120);
+  }, { passive: true });
+  window.addEventListener('resize', onTurn);
+  window.addEventListener('orientationchange', onTurn);
+  ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (n) { document.addEventListener(n, cancel, { capture: true, passive: true }); });
+
+  capture();
+  // also now and then while the reader is only looking (the chapter may have just finished loading)
+  setInterval(function () { if (!rotating && window.innerWidth === anchorW) capture(); }, 2000);
+})();
+</script>
+<script>
 // Auto scroll: tap the icon above the page label -> bar with play/pause, - +, close.
 (function () {
   var openBtn = document.getElementById('autoScrollBtn');

@@ -5488,12 +5488,13 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
 </script>
 <script>
 // Keep the place when the phone is turned (portrait <-> landscape).
-// The text re-flows when the width changes, so the same scroll distance would show a different ayah.
-// This remembers which ayah is at the top (and how far into it), and puts it back after the turn.
+// The text re-flows when the width changes, so the same scroll distance would show a different place.
+// This remembers exactly which piece of the page is at the top (an ayah's head, Arabic line, one word, or one
+// translation paragraph, and how far into it) and puts that same piece back after the turn.
 (function () {
-  var anchor = null;                 // { key: '36:55', frac: 0.4 }
+  var anchor = null;                 // { key: '39:2', atom: 'w:3', off: 12, frac: 0.2, tall: false }
   var anchorW = window.innerWidth;   // the width the anchor was taken at
-  var rotating = false, passes = [], capTimer = 0;
+  var rotating = false, passes = [], capTimer = 0, lastTurnAt = 0;
   var PASS_TIMES = [0, 120, 350, 700, 1200];   // the layout settles in steps, so the place is put back several times
 
   function line() { return (typeof window.topCoverH === 'function' ? window.topCoverH() : 68) + 6 + 40; }
@@ -5502,23 +5503,49 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
   }
   function keyOf(sec) { var n = sec.querySelector('.ayah-number'); return n ? n.textContent.trim() : ''; }
 
+  // the pieces of one ayah in reading order
+  function atomsOf(sec) {
+    var out = [], e;
+    if ((e = sec.querySelector('.ayah-head'))) out.push(['h', e]);
+    if ((e = sec.querySelector('.ayah-full-arabic'))) out.push(['a', e]);
+    Array.prototype.forEach.call(sec.querySelectorAll('.word-block'), function (w, i) { out.push(['w:' + i, w]); });
+    Array.prototype.forEach.call(sec.querySelectorAll('.translation-block'), function (t, i) { out.push(['t:' + i, t]); });
+    return out;
+  }
+  function atomById(sec, id) {
+    if (id === 'h') return sec.querySelector('.ayah-head');
+    if (id === 'a') return sec.querySelector('.ayah-full-arabic');
+    var p = id.split(':'), i = parseInt(p[1], 10);
+    return (p[0] === 'w' ? sec.querySelectorAll('.word-block') : sec.querySelectorAll('.translation-block'))[i] || null;
+  }
+
   function capture() {
     var l = list();
     if (!l.length) { anchor = null; return; }
-    var ln = line(), idx = 0;
-    for (var i = 0; i < l.length; i++) { if (l[i].getBoundingClientRect().top <= ln) idx = i; else break; }
-    var r = l[idx].getBoundingClientRect();
-    var k = keyOf(l[idx]);
+    var ln = line(), idx = 0, i;
+    for (i = 0; i < l.length; i++) { if (l[i].getBoundingClientRect().top <= ln) idx = i; else break; }
+    var sec = l[idx], k = keyOf(sec);
     if (!k) { anchor = null; return; }
-    anchor = { key: k, frac: Math.min(1, Math.max(0, (ln - r.top) / Math.max(1, r.height))) };
+    var atoms = atomsOf(sec), pick = null;
+    for (i = 0; i < atoms.length; i++) {
+      var r = atoms[i][1].getBoundingClientRect();
+      if (r.height < 1) continue;                    // hidden piece
+      pick = { id: atoms[i][0], r: r };
+      if (r.bottom > ln) break;                      // the first piece that is not completely above the line
+    }
+    if (!pick) { anchor = { key: k, atom: '', off: 0, frac: 0, tall: false }; return; }
+    var off = ln - pick.r.top;
+    anchor = { key: k, atom: pick.id, off: off, frac: off / Math.max(1, pick.r.height), tall: pick.r.height > 150 };
   }
   function restore() {
     if (!anchor) return;
-    var l = list(), sec = null;
-    for (var i = 0; i < l.length; i++) { if (keyOf(l[i]) === anchor.key) { sec = l[i]; break; } }
+    var l = list(), sec = null, i;
+    for (i = 0; i < l.length; i++) { if (keyOf(l[i]) === anchor.key) { sec = l[i]; break; } }
     if (!sec) return;
-    var r = sec.getBoundingClientRect();
-    var target = Math.max(0, window.pageYOffset + r.top + anchor.frac * r.height - line());
+    var el = anchor.atom ? atomById(sec, anchor.atom) : null;
+    var r = (el || sec).getBoundingClientRect();
+    var inside = el ? (anchor.tall ? anchor.frac * r.height : anchor.off) : 0;   // long paragraphs re-wrap, so use the share of the way through
+    var target = Math.max(0, window.pageYOffset + r.top + inside - line());
     if (Math.abs(target - window.pageYOffset) > 2) window.scrollTo(0, target);
   }
 
@@ -5529,12 +5556,14 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
   }
   function onTurn() {
     if (window.innerWidth === anchorW && !rotating) return;   // only the browser bars moved, not a turn
-    if (!rotating) rotating = true;                           // keep the anchor taken before the turn
+    rotating = true; lastTurnAt = Date.now();                 // keep the anchor taken before the turn
+    clearTimeout(capTimer);                                   // a capture planned just before the turn would see the re-flowed page
     clearPasses();
     PASS_TIMES.forEach(function (t, i) {
       passes.push(setTimeout(function () {
         restore();
-        if (i === PASS_TIMES.length - 1) { rotating = false; anchorW = window.innerWidth; capture(); }
+        if (i === PASS_TIMES.length - 1) { rotating = false; anchorW = window.innerWidth; lastTurnAt = Date.now(); }
+        // the anchor is NOT re-taken here: turning back then returns to exactly the original place
       }, t));
     });
   }
@@ -5542,15 +5571,18 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
   window.addEventListener('scroll', function () {
     if (rotating || window.innerWidth !== anchorW) return;    // scroll caused by the turn itself: ignore
     clearTimeout(capTimer);
-    capTimer = setTimeout(capture, 120);
+    capTimer = setTimeout(function () { if (!rotating && window.innerWidth === anchorW) capture(); }, 120);
   }, { passive: true });
   window.addEventListener('resize', onTurn);
   window.addEventListener('orientationchange', onTurn);
   ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (n) { document.addEventListener(n, cancel, { capture: true, passive: true }); });
 
   capture();
-  // also now and then while the reader is only looking (the chapter may have just finished loading)
-  setInterval(function () { if (!rotating && window.innerWidth === anchorW) capture(); }, 2000);
+  // also now and then while the reader is only looking (the chapter may have just finished loading),
+  // but not in the first seconds after a turn, while the layout is still settling
+  setInterval(function () {
+    if (!rotating && window.innerWidth === anchorW && Date.now() - lastTurnAt > 5000) capture();
+  }, 2000);
 })();
 </script>
 <script>

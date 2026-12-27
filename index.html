@@ -5296,7 +5296,7 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
     queued = false;
     var p = currentPage();
     if (!p) { label.hidden = true; return; }
-    var t = 'P ' + p + '-' + (p % 2 ? 'R' : 'L');
+    var t = 'P ' + p + '-' + (p % 2 ? 'R' : 'L') + ' of 604 (' + (p / 604 * 100).toFixed(1) + '%)';
     if (t !== lastText) { label.textContent = t; lastText = t; }
     label.hidden = false;
   }

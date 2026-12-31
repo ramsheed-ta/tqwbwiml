@@ -178,6 +178,11 @@
     border-radius: 8px;
     background: #f6f8fa;
     color: var(--ink);
+    box-sizing: border-box;
+    height: 38px;
+    line-height: 22px;       /* fixed line height: the cursor keeps the same size and position */
+    flex: 0 0 auto;          /* never squeezed by the list below it */
+    -webkit-appearance: none; appearance: none;
   }
 
   .chapter-sheet-search:focus { outline: none; }
@@ -3270,6 +3275,34 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
   }
   window.addEventListener('resize', fitSheetsToVisibleArea);
   fitSheetsToVisibleArea();
+
+  // Cursor fix (iPhone Safari): the blinking cursor in the surah search boxes sometimes stays at an old position
+  // (below the text) after the keyboard opens or the list changes. Re-applying the selection makes iOS redraw it in the right place.
+  (function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.chapter-sheet-search'));
+    function redraw(inp) {
+      if (document.activeElement !== inp) return;
+      try {
+        var a = inp.selectionStart, b = inp.selectionEnd;
+        if (a == null) return;
+        inp.setSelectionRange(a, b);
+      } catch (err) {}
+    }
+    function redrawSoon(inp) {
+      requestAnimationFrame(function () { redraw(inp); });
+      setTimeout(function () { redraw(inp); }, 120);
+      setTimeout(function () { redraw(inp); }, 350);
+    }
+    boxes.forEach(function (inp) {
+      inp.addEventListener('focus', function () { redrawSoon(inp); });
+      inp.addEventListener('input', function () { redrawSoon(inp); });
+    });
+    if (window.visualViewport) {
+      var onVV = function () { boxes.forEach(redrawSoon); };
+      window.visualViewport.addEventListener('resize', onVV);
+      window.visualViewport.addEventListener('scroll', onVV);
+    }
+  })();
 
   // Font size stepper (1-10) — scales the whole page since all sizes are in rem
   var fontSizeValue = document.getElementById('fontSizeValue');

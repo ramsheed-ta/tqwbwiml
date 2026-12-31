@@ -1040,7 +1040,7 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.12);
     font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 500; color: #24292f;
     white-space: nowrap;
-    opacity: 0; transition: opacity 0.35s ease;   /* only visible while scrolling (class "show"), fades out 2 s after the scrolling stops */
+    opacity: 0; transition: opacity 0.35s ease;   /* only visible while scrolling (class "show"), fades out 10 s after the scrolling stops */
   }
   .page-label.show { opacity: 1; }
   .page-label[hidden] { display: none; }
@@ -5335,10 +5335,10 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
   }
   function schedule() { if (!queued) { queued = true; requestAnimationFrame(update); } }
   var hideTimer = null;
-  function flash() {   // visible while the page is moving, gone 2 seconds after it stops
+  function flash() {   // visible while the page is moving, gone 10 seconds after it stops
     label.classList.add('show');
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(function () { label.classList.remove('show'); }, 2000);
+    hideTimer = setTimeout(function () { label.classList.remove('show'); }, 10000);
   }
   window.addEventListener('scroll', function () { schedule(); flash(); }, { passive: true });
   window.addEventListener('resize', schedule);

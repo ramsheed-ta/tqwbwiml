@@ -4485,6 +4485,28 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
       if (document.querySelector('.word-block.adv-hit, mark.adv-mark')) clearAdvHL();
     });
 
+    // After the jump the surah text can still be redrawn (translations arrive, heights change) and the page used to
+    // slide on to another ayah (e.g. 3:133 -> 3:172). So for a few seconds the opened ayah is put back at the top
+    // whenever it has moved. It stops at once when the reader touches or scrolls the page, or opens something else.
+    function keepAyahInPlace(aNum, session) {
+      var userMoved = false, n = 0;
+      function stopIt() { userMoved = true; }
+      ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) {
+        window.addEventListener(ev, stopIt, { passive: true, once: true });
+      });
+      var t = setInterval(function () {
+        if (userMoved || session !== advSession || ++n > 40) {
+          clearInterval(t);
+          ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.removeEventListener(ev, stopIt); });
+          return;
+        }
+        var el = ayahEl(aNum);
+        if (!el) return;                       // the chapter is being redrawn at this moment
+        var off = (typeof window.topCoverH === 'function' ? window.topCoverH() : 68) + 6;
+        if (Math.abs(el.getBoundingClientRect().top - off) > 3) scrollToAyahEl(el, false);
+      }, 100);
+    }
+
     function goToResult(sNum, aNum, plus) {
       closeIt();
       closeSettingsBox();
@@ -4501,7 +4523,8 @@ In the results, tap an ayah number (the link) to open that ayah.</div>
           clearInterval(iv);
           setTimeout(function () {
             var e2 = ayahEl(aNum) || el;
-            scrollToAyahEl(e2, sameSurah);
+            scrollToAyahEl(e2, false);
+            keepAyahInPlace(aNum, mySession);
             applyAdvHL(aNum, plus);
             // the surah text is painted again once all translations have arrived: put the yellow back if it was wiped
             var n2 = 0, iv2 = setInterval(function () {
